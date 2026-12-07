@@ -31,6 +31,9 @@ class CraftModules extends Module
         Craft::$app->getModule('remote-sync');
         Craft::$app->getModule('twig-helpers');
 
+        // Registered on craft\queue\Queue, it runs before handlers on yii\queue\Queue such as Craft Flare's.
+        Event::on(Queue::class, Queue::EVENT_AFTER_ERROR, [RetryInterruptedQueueJobs::class, 'handle']);
+
         if (class_exists(QueueHealthJob::class)) {
             Event::on(
                 Queue::class,

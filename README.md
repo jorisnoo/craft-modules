@@ -63,6 +63,10 @@ Adjusts the default CP navigation: removes the Dashboard item and replaces the O
 
 `RedirectDashboard` sends the Dashboard index to Entries. `HideSlugWithoutUri` hides the slug control when an entry has no URI format. Add the **Focal Point** UI element to an asset field layout to edit the focal point on an uncropped preview; image conversion requires support from the server's image driver. Bunny Stream videos use their thumbnail when available.
 
+### Queue jobs stopped by a worker restart
+
+Restarting the queue worker for a deploy or maintenance stops the job it is running. Craft would mark that job failed and Craft Flare would report it. Instead, the module puts the job back in the queue to run again and logs a warning, without reporting it. Other job failures still fail and are reported as before. Jobs that already failed this way need a retry in **Utilities → Queue Manager**.
+
 ### FlareExceptionFilter
 
 `webhubworks/craft-flare` owns exception reporting. In versions with `ignoredHttpStatusCodes`, configure that setting in the plugin (use `[400, 403, 404]` to also ignore bad requests). On older versions without that setting, the module filters common HTTP exceptions.
