@@ -31,6 +31,8 @@ class CraftModules extends Module
         Craft::$app->getModule('remote-sync');
         Craft::$app->getModule('twig-helpers');
 
+        RetryInterruptedQueueJobs::register();
+
         if (class_exists(QueueHealthJob::class)) {
             Event::on(
                 Queue::class,
