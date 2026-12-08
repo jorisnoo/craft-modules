@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.2.6] - 2026-12-08
+
+### Fixed
+
+- Retry queue jobs interrupted by SIGTERM when their worker is stopping for a deploy or maintenance. Craft logs the interruption and keeps it out of error reports. Subprocess failures on a running worker still follow the usual job failure handling.
+
 ## [2.2.5] - 2026-11-19
 
 ### Fixed
