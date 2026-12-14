@@ -24,10 +24,14 @@ jobs:
           extensions: bcmath, curl, dom, gd, intl, mbstring, pdo_mysql, zip
           coverage: none
       - run: composer validate --strict
+      - name: Omit Pint on PHP 8.2 (requires PHP 8.3+)
+        if: matrix.php == '8.2'
+        run: composer remove --dev laravel/pint --no-update --no-interaction
       - run: composer install --prefer-dist --no-interaction --no-progress
       - run: composer audit
       - run: vendor/bin/pest
       - run: vendor/bin/pint --test
+        if: matrix.php != '8.2'
   required:
     name: Package checks
     needs: php
