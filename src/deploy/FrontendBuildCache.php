@@ -11,7 +11,7 @@ final class FrontendBuildCache
 {
     public const DEFAULT_MANIFEST = 'web/dist/.vite/manifest.json';
 
-    private const VERSION = 2;
+    private const VERSION = 3;
 
     private const INPUTS = [
         'package.json', 'package-lock.json', 'npm-shrinkwrap.json', 'yarn.lock', 'pnpm-lock.yaml', '.npmrc',
@@ -19,11 +19,13 @@ final class FrontendBuildCache
         'tsconfig*.json', 'jsconfig*.json', '.env', '.env.*',
     ];
 
+    /** @param list<string> $environmentPrefixes */
     public function __construct(
         private readonly string $root,
         private readonly string $cacheDirectory,
         private readonly string $outputDirectory = 'web/dist',
         private readonly string $manifest = self::DEFAULT_MANIFEST,
+        private readonly array $environmentPrefixes = ['VITE_'],
     ) {}
 
     public static function isInput(string $path): bool
@@ -65,6 +67,22 @@ final class FrontendBuildCache
     {
         $context = hash_init('sha256');
         hash_update($context, 'craft-modules-frontend-build-cache-v'.self::VERSION."\0");
+
+        // Include exported values and variables loaded by the framework
+        // that Symfony Process passes to the build. Never print their values.
+        $variables = $_ENV + getenv();
+        // Vite uses NODE_ENV for import.meta.env.PROD and DEV regardless of envPrefix.
+        $environment = array_intersect_key($variables, ['NODE_ENV' => true]);
+        foreach ($variables as $name => $value) {
+            foreach ($this->environmentPrefixes as $prefix) {
+                if ($prefix !== '' && str_starts_with((string) $name, $prefix)) {
+                    $environment[$name] = $value;
+                    break;
+                }
+            }
+        }
+        ksort($environment, SORT_STRING);
+        hash_update($context, serialize($environment)."\0");
 
         foreach ($this->inputFiles($inputs) as $relativePath => $input) {
             hash_update($context, $relativePath."\0");

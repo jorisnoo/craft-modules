@@ -34,6 +34,8 @@ class DeployController extends Controller
 
     public ?string $buildCacheDir = null;
 
+    public string $buildEnvPrefixes = 'VITE_';
+
     public function options($actionID): array
     {
         return array_merge(parent::options($actionID), [
@@ -44,6 +46,7 @@ class DeployController extends Controller
             'from',
             'to',
             'buildCacheDir',
+            'buildEnvPrefixes',
         ]);
     }
 
@@ -106,7 +109,11 @@ class DeployController extends Controller
     {
         $root = Craft::getAlias('@root');
         $cacheDirectory = $this->resolveBuildCacheDirectory();
-        $cache = new FrontendBuildCache($root, $cacheDirectory);
+        $cache = new FrontendBuildCache(
+            $root,
+            $cacheDirectory,
+            environmentPrefixes: array_map('trim', explode(',', $this->buildEnvPrefixes)),
+        );
 
         try {
             $fingerprint = $cache->fingerprint($cache->defaultInputs());

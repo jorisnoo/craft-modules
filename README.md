@@ -186,9 +186,9 @@ It fingerprints `package.json`, npm lock/config files, Vite `.env` files, everyt
 Symlinked inputs are followed and their target contents are included. On a cache hit it restores
 `web/dist`; on a miss it runs `npm ci` and `npm run build`, verifies
 `web/dist/.vite/manifest.json`, and stores the result. The five most recent builds are retained.
-Variables injected only into the build process are not files and do not change the build-cache
-key. If those inputs change, run `deploy/build --force` (or rebuild outside the cache) **before**
-`deploy`. A restored, unchanged manifest cannot signal a new build.
+The key includes `NODE_ENV` and exported `VITE_` variables visible to PHP. For other prefixes, use
+`--build-env-prefixes=VITE_,PUBLIC_`. Run `deploy/build --force` before `deploy` when
+inputs change inside a build script and are invisible to PHP.
 
 On Forge, builds are cached in `$FORGE_SITE_ROOT/.deploy-cache/frontend-builds`, outside individual
 releases. Elsewhere the default is `@storage/runtime/deploy-build-cache`. Use these overrides to

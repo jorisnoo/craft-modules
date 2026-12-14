@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [2.3.0] - 2026-12-14
+
+### Fixed
+
+- Rebuild frontend assets when exported `VITE_` variables or `NODE_ENV` change. Use `--build-env-prefixes=VITE_,PUBLIC_` for projects that expose other prefixes. The first deployment after upgrading rebuilds the cache.
+
 ## [2.2.6] - 2026-12-08
 
 ### Fixed

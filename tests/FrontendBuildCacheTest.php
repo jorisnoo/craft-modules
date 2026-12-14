@@ -108,3 +108,31 @@ it('rejects a build without a Vite manifest', function () {
 
     $cache->store($fingerprint);
 })->throws(RuntimeException::class, 'Vite manifest missing after build.');
+
+it('tracks build environment prefixes independently of variable order', function () {
+    $original = $_ENV;
+    try {
+        $cache = new FrontendBuildCache($this->root, $this->cacheDirectory);
+        $_ENV['VITE_TEST_API'] = 'one';
+        $first = $cache->fingerprint([]);
+        $_ENV['PUBLIC_TEST_API'] = 'one';
+        $this->assertSame($first, $cache->fingerprint([]));
+        $_ENV['VITE_TEST_API'] = 'two';
+        $this->assertNotSame($first, $cache->fingerprint([]));
+
+        $custom = new FrontendBuildCache($this->root, $this->cacheDirectory, environmentPrefixes: ['PUBLIC_', 'VITE_']);
+        $second = $custom->fingerprint([]);
+        $_ENV['PUBLIC_TEST_API'] = 'two';
+        $this->assertNotSame($second, $custom->fingerprint([]));
+        $_ENV['PUBLIC_TEST_API'] = 'one';
+        $_ENV = array_reverse($_ENV, true);
+        $this->assertSame($second, $custom->fingerprint([]));
+
+        $_ENV['NODE_ENV'] = 'production';
+        $production = $custom->fingerprint([]);
+        $_ENV['NODE_ENV'] = 'development';
+        $this->assertNotSame($production, $custom->fingerprint([]));
+    } finally {
+        $_ENV = $original;
+    }
+});
