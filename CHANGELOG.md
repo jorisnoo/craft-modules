@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.0.0] - 2026-12-20
+
+### Breaking
+
+- Require `jorisnoo/craft-remote-sync` 3.0. Database sync now needs MySQL and Craft's default backup and restore commands on both ends, so deploy this release to every environment you sync with. Unattended pulls and pushes need a named remote and an explicit `--database` or `--files` scope. Production pushes also need `'allow_production_push' => true`. See the [Remote Sync upgrade guide](https://github.com/jorisnoo/craft-remote-sync/blob/3.0.0/UPGRADING.md).
+
 ## [2.3.0] - 2026-12-14
 
 ### Fixed
