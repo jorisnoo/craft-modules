@@ -3,6 +3,7 @@
 use craft\base\Element;
 use craft\base\FieldInterface;
 use craft\console\Application;
+use craft\controllers\ElementsController;
 use craft\controllers\UsersController;
 use craft\elements\Entry;
 use craft\elements\User;
@@ -23,7 +24,9 @@ use Noo\CraftModules\TextSnippetTwigExtension;
 use Noo\CraftModules\TextSnippetTwigFunction;
 use Twig\Loader\ArrayLoader;
 use Twig\Markup;
+use yii\base\Action;
 use yii\base\Event;
+use yii\caching\ArrayCache;
 use yii\queue\Queue;
 
 require_once dirname(__DIR__).'/vendor/yiisoft/yii2/Yii.php';
@@ -104,6 +107,24 @@ it('adds the editor group only for an authorized CP creation', function (bool $c
     'authorized CP registration' => [true, true, true, true, true, true],
 ]);
 
+function saveInactiveCpUser(User $user, bool $creatingUser = true): void
+{
+    $created = test()->createStub(User::class);
+    $created->id = $user->id;
+    $created->uid = $user->uid;
+    $created->username = $user->username;
+    $created->email = $user->email;
+    $created->firstSave = true;
+    $created->method('getIsCredentialed')->willReturn(false);
+
+    $controller = (new ReflectionClass(ElementsController::class))->newInstanceWithoutConstructor();
+    $controller->action = new Action('apply-draft', $controller);
+    $controller->element = $creatingUser ? $created : test()->createStub(Entry::class);
+    Craft::$app->controller = $controller;
+    Event::trigger($created, Element::EVENT_AFTER_SAVE, new ModelEvent);
+    Craft::$app->controller = null;
+}
+
 it('adds the editor group during the Craft 5 CP new user activation flow and refreshes cached groups and permissions', function () {
     $actor = $this->createStub(User::class);
     $actor->method('can')->willReturnMap([
@@ -139,6 +160,7 @@ it('adds the editor group during the Craft 5 CP new user activation flow and ref
 
     Craft::$app = (new ReflectionClass(craft\web\Application::class))->newInstanceWithoutConstructor();
     Craft::$app->setComponents([
+        'cache' => new ArrayCache,
         'request' => $request,
         'user' => $session,
         'users' => $users,
@@ -150,7 +172,7 @@ it('adds the editor group during the Craft 5 CP new user activation flow and ref
 
     $user = $this->createMock(User::class);
     $user->id = 71;
-    $user->firstSave = true;
+    $user->uid = 'new-user-uid';
     $user->username = 'colleague@example.com';
     $user->email = 'colleague@example.com';
     $user->admin = false;
@@ -162,7 +184,13 @@ it('adds the editor group during the Craft 5 CP new user activation flow and ref
     (new MakeUsersEditors)->attachEventHandlers();
 
     // Step 1: elements/apply-draft saves the inactive canonical user (must NOT assign editor yet)
-    Event::trigger($user, Element::EVENT_AFTER_SAVE, new ModelEvent);
+    saveInactiveCpUser($user);
+
+    // Re-register the module as Craft does after the redirect.
+    Event::off(User::class, Element::EVENT_AFTER_SAVE);
+    Event::off(UsersController::class, UsersController::EVENT_BEFORE_ASSIGN_GROUPS_AND_PERMISSIONS);
+    Event::off(UsersController::class, UsersController::EVENT_AFTER_ASSIGN_GROUPS_AND_PERMISSIONS);
+    (new MakeUsersEditors)->attachEventHandlers();
 
     // Step 2: users/save-permissions with "Save and send activation email" and no groups selected
     $controller = (new ReflectionClass(UsersController::class))->newInstanceWithoutConstructor();
@@ -172,6 +200,12 @@ it('adds the editor group during the Craft 5 CP new user activation flow and ref
 
 it('enforces authorization and intentional exclusions on the CP permissions activation flow', function (array $overrides, bool $expected) {
     $config = array_merge([
+        'createdInCp' => true,
+        'creatingUser' => true,
+        'differentUser' => false,
+        'cacheCleared' => false,
+        'priorSave' => false,
+        'retry' => false,
         'cp' => true,
         'credentialed' => false,
         'register' => true,
@@ -218,13 +252,18 @@ it('enforces authorization and intentional exclusions on the CP permissions acti
 
     $request = $this->createStub(Request::class);
     $request->method('getIsCpRequest')->willReturn($config['cp']);
-    $request->method('getBodyParam')->willReturnMap([
-        ['sendActivationEmail', null, $config['sendActivationEmail']],
-        ['permissions', null, $config['postedPermissions']],
-    ]);
+    $send = $config['priorSave'] ? null : $config['sendActivationEmail'];
+    $request->method('getBodyParam')->willReturnCallback(static function ($name) use (&$send, $config) {
+        return match ($name) {
+            'sendActivationEmail' => $send,
+            'permissions' => $config['postedPermissions'],
+            default => null,
+        };
+    });
 
     Craft::$app = (new ReflectionClass(craft\web\Application::class))->newInstanceWithoutConstructor();
     Craft::$app->setComponents([
+        'cache' => new ArrayCache,
         'request' => $request,
         'user' => $session,
         'users' => $users,
@@ -236,6 +275,7 @@ it('enforces authorization and intentional exclusions on the CP permissions acti
     $currentGroups = $config['groupsBefore'];
     $user = $this->createStub(User::class);
     $user->id = 71;
+    $user->uid = 'new-user-uid';
     $user->username = $config['username'];
     $user->email = $config['email'];
     $user->admin = $config['admin'];
@@ -247,6 +287,16 @@ it('enforces authorization and intentional exclusions on the CP permissions acti
 
     (new MakeUsersEditors)->attachEventHandlers();
 
+    if ($config['createdInCp']) {
+        saveInactiveCpUser($user, $config['creatingUser']);
+    }
+    if ($config['cacheCleared']) {
+        Craft::$app->getCache()->flush();
+    }
+    if ($config['differentUser']) {
+        $user->uid = 'existing-user-uid';
+    }
+
     $controller = (new ReflectionClass(UsersController::class))->newInstanceWithoutConstructor();
     Event::trigger($controller, UsersController::EVENT_BEFORE_ASSIGN_GROUPS_AND_PERMISSIONS, new UserEvent(['user' => $user]));
     $currentGroups = $config['groupsAfter'];
@@ -254,7 +304,21 @@ it('enforces authorization and intentional exclusions on the CP permissions acti
         $currentPermissions = [];
     }
     Event::trigger($controller, UsersController::EVENT_AFTER_ASSIGN_GROUPS_AND_PERMISSIONS, new UserEvent(['user' => $user]));
+
+    if ($config['priorSave'] || $config['retry']) {
+        $send = '1';
+        Event::trigger($controller, UsersController::EVENT_BEFORE_ASSIGN_GROUPS_AND_PERMISSIONS, new UserEvent(['user' => $user]));
+        Event::trigger($controller, UsersController::EVENT_AFTER_ASSIGN_GROUPS_AND_PERMISSIONS, new UserEvent(['user' => $user]));
+    }
 })->with([
+    'existing inactive public registration' => [['createdInCp' => false], false],
+    'cache cleared before invitation' => [['cacheCleared' => true], false],
+    'unrelated inactive account while another invitation is pending' => [['differentUser' => true], false],
+    'inactive record created while applying an entry draft' => [['creatingUser' => false], false],
+    'group removed in an earlier save' => [['groupsBefore' => [(object) ['id' => 9]], 'priorSave' => true], false],
+    'direct permission removed in an earlier save' => [['existingPermissions' => ['accessSiteWhenSystemIsOff'], 'priorSave' => true], false],
+    'blank save followed by invitation' => [['priorSave' => true], true],
+    'invitation retried without membership' => [['retry' => true], true],
     'invited new editor without groups' => [[], true],
     'non-CP request' => [['cp' => false], false],
     'plain Save without activation email (guest/customer record)' => [['sendActivationEmail' => null], false],
@@ -310,6 +374,7 @@ it('checks existing direct permissions even when userPermissions has not been in
 
     Craft::$app = (new ReflectionClass(craft\web\Application::class))->newInstanceWithoutConstructor();
     Craft::$app->setComponents([
+        'cache' => new ArrayCache,
         'request' => $request,
         'user' => $session,
         'users' => $users,
@@ -322,6 +387,7 @@ it('checks existing direct permissions even when userPermissions has not been in
 
     $user = $this->createStub(User::class);
     $user->id = 71;
+    $user->uid = 'new-user-uid';
     $user->username = 'colleague@example.com';
     $user->email = 'colleague@example.com';
     $user->admin = false;
@@ -330,6 +396,9 @@ it('checks existing direct permissions even when userPermissions has not been in
     $user->method('getGroups')->willReturn([]);
 
     (new MakeUsersEditors)->attachEventHandlers();
+
+    saveInactiveCpUser($user);
+    expect(Craft::$app->has('userPermissions', true))->toBeFalse();
 
     $controller = (new ReflectionClass(UsersController::class))->newInstanceWithoutConstructor();
     Event::trigger($controller, UsersController::EVENT_BEFORE_ASSIGN_GROUPS_AND_PERMISSIONS, new UserEvent(['user' => $user]));
