@@ -84,7 +84,13 @@ FLARE_LOG_LEVEL=warning
 
 ### MakeUsersEditors
 
-On the first canonical save of a credentialed user in the control panel, this adds `editor` only when the acting user can register users, can assign that specific group, and has an elevated session. Existing groups are retained. Public registrations, guest/customer records without credentials, console jobs and subsequent saves do not grant membership. Upgrading does not revoke existing memberships; review `editor` members if public registration has been enabled.
+On the first canonical save of a credentialed user in the control panel, this adds `editor` and keeps existing groups. The acting user must be able to register users and assign that group, and have an elevated session.
+
+For a new inactive user created with **Create and set permissions**, the same default applies when you choose **Save and send activation email** on the **Permissions** screen. You must also be able to moderate users. Choosing or removing groups or direct permissions, or granting admin access, cancels the default. A blank save keeps it pending.
+
+Craft caches this choice for one configured user session duration (one hour if no timeout is set). If the cache is cleared or the time expires, select the group manually. Existing inactive accounts, public registrations, guest/customer records and console jobs do not receive this default.
+
+Upgrading does not revoke existing memberships; review `editor` members if public registration has been enabled.
 
 ### TextSnippetTwigFunction
 
