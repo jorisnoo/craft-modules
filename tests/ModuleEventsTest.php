@@ -265,3 +265,66 @@ it('enforces authorization and intentional exclusions on the CP permissions acti
     'existing groups intentionally removed before invite' => [['groupsBefore' => [(object) ['id' => 9]], 'groupsAfter' => []], false],
     'previously logged-in deactivated user' => [['lastLoginDate' => new DateTime('2026-01-01')], false],
 ]);
+
+it('checks existing direct permissions even when userPermissions has not been instantiated yet', function () {
+    $actor = $this->createStub(User::class);
+    $actor->method('can')->willReturnMap([
+        ['registerUsers', true],
+        ['moderateUsers', true],
+        ['assignUserGroup:editor-uid', true],
+    ]);
+
+    $editorGroup = $this->createStub(UserGroup::class);
+    $editorGroup->id = 9;
+    $editorGroup->uid = 'editor-uid';
+
+    $groups = $this->createStub(UserGroups::class);
+    $groups->method('getGroupByHandle')->willReturn($editorGroup);
+
+    $session = $this->createStub(craft\web\User::class);
+    $session->method('getIdentity')->willReturn($actor);
+    $session->method('getHasElevatedSession')->willReturn(true);
+
+    $users = $this->createMock(Users::class);
+    $users->expects($this->never())->method('assignUserToGroups');
+
+    $userPermissions = $this->createMock(UserPermissions::class);
+    $userPermissions->expects($this->once())
+        ->method('getPermissionsByUserId')
+        ->with(71)
+        ->willReturn(['accessSiteWhenSystemIsOff']);
+
+    $request = $this->createStub(Request::class);
+    $request->method('getIsCpRequest')->willReturn(true);
+    $request->method('getBodyParam')->willReturnMap([
+        ['sendActivationEmail', null, '1'],
+        ['permissions', null, null],
+    ]);
+
+    Craft::$app = (new ReflectionClass(craft\web\Application::class))->newInstanceWithoutConstructor();
+    Craft::$app->setComponents([
+        'request' => $request,
+        'user' => $session,
+        'users' => $users,
+        'userGroups' => $groups,
+        'userPermissions' => $userPermissions,
+    ]);
+    // Intentionally do NOT call Craft::$app->getUserPermissions() beforehand, mirroring
+    // an admin delta save where permissions were omitted and User::can() short-circuited.
+    expect(Craft::$app->has('userPermissions', true))->toBeFalse();
+
+    $user = $this->createStub(User::class);
+    $user->id = 71;
+    $user->username = 'colleague@example.com';
+    $user->email = 'colleague@example.com';
+    $user->admin = false;
+    $user->lastLoginDate = null;
+    $user->method('getIsCredentialed')->willReturn(false);
+    $user->method('getGroups')->willReturn([]);
+
+    (new MakeUsersEditors)->attachEventHandlers();
+
+    $controller = (new ReflectionClass(UsersController::class))->newInstanceWithoutConstructor();
+    Event::trigger($controller, UsersController::EVENT_BEFORE_ASSIGN_GROUPS_AND_PERMISSIONS, new UserEvent(['user' => $user]));
+    Event::trigger($controller, UsersController::EVENT_AFTER_ASSIGN_GROUPS_AND_PERMISSIONS, new UserEvent(['user' => $user]));
+});

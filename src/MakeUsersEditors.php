@@ -88,7 +88,7 @@ class MakeUsersEditors extends BaseModule
                     return;
                 }
 
-                if (Craft::$app->has('userPermissions', true) && Craft::$app->getUserPermissions()->getPermissionsByUserId($user->id) !== []) {
+                if (Craft::$app->has('userPermissions') && Craft::$app->getUserPermissions()->getPermissionsByUserId($user->id) !== []) {
                     return;
                 }
 
