@@ -84,7 +84,7 @@ FLARE_LOG_LEVEL=warning
 
 ### MakeUsersEditors
 
-On the first canonical save of a credentialed user in the control panel, this adds `editor` only when the acting user can register users, can assign that specific group, and has an elevated session. Existing groups are retained. Public registrations, guest/customer records without credentials, console jobs and subsequent saves do not grant membership. Upgrading does not revoke existing memberships; review `editor` members if public registration has been enabled.
+On the first canonical save of a credentialed user in the control panel, or when sending an activation email from the **Permissions** screen for a new inactive user with no groups, direct permissions, or admin access chosen, this adds `editor` only when the acting user can register users, can assign that specific group, has an elevated session, and (on the Permissions screen) can moderate users. Existing groups are retained on credentialed first saves. Public registrations, guest/customer records without credentials, console jobs, subsequent saves, and users given other groups, permissions, or admin access (or whose groups were removed) do not grant membership. Upgrading does not revoke existing memberships; review `editor` members if public registration has been enabled.
 
 ### TextSnippetTwigFunction
 

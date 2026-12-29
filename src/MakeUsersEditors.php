@@ -4,9 +4,12 @@ namespace Noo\CraftModules;
 
 use Craft;
 use craft\base\Element;
+use craft\controllers\UsersController;
 use craft\elements\User;
 use craft\events\ModelEvent;
+use craft\events\UserEvent;
 use craft\helpers\ElementHelper;
+use craft\models\UserGroup;
 use yii\base\Event;
 
 class MakeUsersEditors extends BaseModule
@@ -17,10 +20,13 @@ class MakeUsersEditors extends BaseModule
             return;
         }
 
+        /** @var array<int, bool> $hadGroupsBeforeSave */
+        $hadGroupsBeforeSave = [];
+
         Event::on(
             User::class,
             Element::EVENT_AFTER_SAVE,
-            static function (ModelEvent $event) {
+            static function (ModelEvent $event): void {
                 /** @var User $user */
                 $user = $event->sender;
 
@@ -32,25 +38,101 @@ class MakeUsersEditors extends BaseModule
                     return;
                 }
 
-                $session = Craft::$app->getUser();
-                $actor = $session->getIdentity();
-                if (! $actor?->can('registerUsers') || ! $session->getHasElevatedSession()) {
-                    return;
-                }
-
-                $group = Craft::$app->getUserGroups()->getGroupByHandle('editor');
-                if (! $group || ! $actor->can("assignUserGroup:$group->uid")) {
-                    return;
-                }
-
-                $groupIds = array_map(fn ($g) => $g->id, $user->getGroups());
-                if (in_array($group->id, $groupIds, false)) {
-                    return;
-                }
-
-                $groupIds[] = $group->id;
-                Craft::$app->getUsers()->assignUserToGroups($user->id, $groupIds);
+                self::assignEditorGroup($user);
             }
         );
+
+        Event::on(
+            UsersController::class,
+            UsersController::EVENT_BEFORE_ASSIGN_GROUPS_AND_PERMISSIONS,
+            static function (UserEvent $event) use (&$hadGroupsBeforeSave): void {
+                $user = $event->user;
+                if ($user->id !== null) {
+                    $hadGroupsBeforeSave[$user->id] = $user->getGroups() !== [];
+                }
+            }
+        );
+
+        Event::on(
+            UsersController::class,
+            UsersController::EVENT_AFTER_ASSIGN_GROUPS_AND_PERMISSIONS,
+            static function (UserEvent $event) use (&$hadGroupsBeforeSave): void {
+                $user = $event->user;
+                $hadGroups = $user->id !== null && ($hadGroupsBeforeSave[$user->id] ?? false);
+                if ($user->id !== null) {
+                    unset($hadGroupsBeforeSave[$user->id]);
+                }
+
+                if ($user->id === null || $user->getIsCredentialed() || ElementHelper::isDraftOrRevision($user)) {
+                    return;
+                }
+
+                if ($user->admin || $user->lastLoginDate !== null || ! $user->username || ! $user->email) {
+                    return;
+                }
+
+                if ($hadGroups || $user->getGroups() !== []) {
+                    return;
+                }
+
+                $request = Craft::$app->getRequest();
+                if (! $request->getBodyParam('sendActivationEmail')) {
+                    return;
+                }
+
+                $postedPermissions = array_filter(
+                    (array) $request->getBodyParam('permissions'),
+                    static fn ($permission): bool => is_string($permission) && $permission !== ''
+                );
+                if ($postedPermissions !== []) {
+                    return;
+                }
+
+                if (Craft::$app->has('userPermissions', true) && Craft::$app->getUserPermissions()->getPermissionsByUserId($user->id) !== []) {
+                    return;
+                }
+
+                $actor = Craft::$app->getUser()->getIdentity();
+                if (! $actor?->can('moderateUsers')) {
+                    return;
+                }
+
+                self::assignEditorGroup($user);
+            }
+        );
+    }
+
+    private static function assignEditorGroup(User $user): void
+    {
+        if ($user->id === null) {
+            return;
+        }
+
+        $session = Craft::$app->getUser();
+        $actor = $session->getIdentity();
+        if (! $actor?->can('registerUsers') || ! $session->getHasElevatedSession()) {
+            return;
+        }
+
+        $group = Craft::$app->getUserGroups()->getGroupByHandle('editor');
+        if (! $group instanceof UserGroup || ! $actor->can("assignUserGroup:$group->uid")) {
+            return;
+        }
+
+        $groups = $user->getGroups();
+        $groupIds = array_map(fn ($g) => $g->id, $groups);
+        if (in_array($group->id, $groupIds, false)) {
+            return;
+        }
+
+        $groupIds[] = $group->id;
+        Craft::$app->getUsers()->assignUserToGroups($user->id, $groupIds);
+
+        $groups[] = $group;
+        $user->setGroups($groups);
+
+        if (Craft::$app->has('userPermissions', true)) {
+            Craft::$app->getUserPermissions()->reset();
+        }
     }
 }
