@@ -281,6 +281,8 @@ class FocalPointUiElement extends BaseUiElement
                 });
 
                 const \$form = \$container.closest('form');
+                const slideout = \$form.length ? (\$form.data('cpScreen') || \$form.data('slideout') || null) : null;
+                const isSlideoutClosed = () => Boolean(slideout && slideout.isOpen === false);
                 if (\$form.length) {
                     const resubmit = (ev) => {
                         bypassSubmit = true;
@@ -329,6 +331,9 @@ class FocalPointUiElement extends BaseUiElement
                             \$form.off('submit', handleFormSubmit);
                             return;
                         }
+                        if (isSlideoutClosed()) {
+                            return;
+                        }
                         if (bypassSubmit) {
                             bypassSubmit = false;
                             return;
@@ -349,13 +354,16 @@ class FocalPointUiElement extends BaseUiElement
                         flush().then(
                             () => {
                                 waitingToSubmit = false;
-                                if (!isConnected()) {
+                                if (!isConnected() || isSlideoutClosed()) {
                                     return;
                                 }
                                 resubmit(ev);
                             },
                             (error) => {
                                 waitingToSubmit = false;
+                                if (!isConnected() || isSlideoutClosed()) {
+                                    return;
+                                }
                                 reportError(error);
                             }
                         );
@@ -370,20 +378,35 @@ class FocalPointUiElement extends BaseUiElement
                         }
                     }
 
-                    const slideout = \$form.data('cpScreen');
                     if (slideout && slideout.settings && typeof slideout.settings.onBeforeSubmit === 'function') {
                         const previousBeforeSubmit = slideout.settings.onBeforeSubmit;
                         slideout.settings.onBeforeSubmit = async () => {
-                            if (isConnected()) {
-                                try {
-                                    await flush();
-                                } catch (error) {
-                                    reportError(error);
-                                    if (typeof slideout.hideSubmitSpinner === 'function') {
-                                        slideout.hideSubmitSpinner();
-                                    }
-                                    throw error;
+                            if (isSlideoutClosed()) {
+                                if (typeof slideout.hideSubmitSpinner === 'function') {
+                                    slideout.hideSubmitSpinner();
                                 }
+                                return new Promise(() => {});
+                            }
+                            if (!isConnected()) {
+                                return previousBeforeSubmit();
+                            }
+                            try {
+                                await flush();
+                            } catch (error) {
+                                if (typeof slideout.hideSubmitSpinner === 'function') {
+                                    slideout.hideSubmitSpinner();
+                                }
+                                if (isSlideoutClosed() || !isConnected()) {
+                                    return new Promise(() => {});
+                                }
+                                reportError(error);
+                                throw error;
+                            }
+                            if (isSlideoutClosed() || !isConnected()) {
+                                if (typeof slideout.hideSubmitSpinner === 'function') {
+                                    slideout.hideSubmitSpinner();
+                                }
+                                return new Promise(() => {});
                             }
                             return previousBeforeSubmit();
                         };
@@ -395,7 +418,7 @@ class FocalPointUiElement extends BaseUiElement
                         window.removeEventListener('beforeunload', handleBeforeUnload);
                         return;
                     }
-                    if (!hasPendingOrSaving()) {
+                    if (isSlideoutClosed() || !hasPendingOrSaving()) {
                         return;
                     }
                     flush().catch(reportError);

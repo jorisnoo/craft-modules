@@ -795,11 +795,143 @@ function createEnvironment(options = {}) {
     env.formEl.requestSubmit(env.submitBtnEl);
     assert.equal(env.focalRequests.length, 1);
 
-    // Slideout closed / form detached before focal save settles
+    // Form detached before focal save settles
     env.formEl.isConnected = false;
     deferred.resolve({ data: { success: true } });
     await env.flushMicrotasks();
     assert.equal(env.formSubmissions.length, 0, 'Detached form must not resubmit after focal save settles');
+}
+
+// 11. Closing a Craft slideout (isOpen = false while form stays connected and Garnish listener is disabled)
+// must neither trigger a native form POST on Save nor proceed with elementEditor save on Cmd+S
+{
+    const deferred = createDeferred();
+    let slideoutDisabled = false;
+    const slideoutSubmits = [];
+    const slideout = {
+        isOpen: true,
+        settings: { onBeforeSubmit: async () => {} },
+        hideSubmitSpinner() {},
+    };
+    const env = createEnvironment({
+        slideout,
+        preexistingSubmitHandler(ev) {
+            // Mirrors Garnish.Base.addListener skipping CpScreenSlideout.handleSubmit after slideout.disable()
+            if (slideoutDisabled) {
+                return;
+            }
+            ev.preventDefault();
+            slideoutSubmits.push(ev);
+        },
+        sendActionRequestImpl: () => deferred.promise,
+    });
+
+    env.openPicker();
+    env.dragMarker(30, 15);
+    env.formEl.requestSubmit(env.submitBtnEl);
+    assert.equal(env.focalRequests.length, 1);
+
+    // Craft.Slideout.prototype.close() keeps $container in document.body, sets isOpen = false, and disables listeners
+    slideout.isOpen = false;
+    slideoutDisabled = true;
+
+    deferred.resolve({ data: { success: true } });
+    await env.flushMicrotasks();
+    assert.equal(slideoutSubmits.length, 0, 'Closed slideout handler must not run');
+    assert.equal(env.formSubmissions.length, 0, 'Closed slideout must not fall through to native browser form POST');
+}
+
+{
+    const deferred = createDeferred();
+    let spinnerHidden = false;
+    let prevHookCalled = false;
+    let editorSaveCalled = false;
+    const slideout = {
+        isOpen: true,
+        settings: {
+            onBeforeSubmit: async () => {
+                prevHookCalled = true;
+            },
+        },
+        hideSubmitSpinner() {
+            spinnerHidden = true;
+        },
+    };
+    const env = createEnvironment({
+        slideout,
+        sendActionRequestImpl: () => deferred.promise,
+    });
+
+    env.openPicker();
+    env.dragMarker(25, 10);
+
+    // Mirrors ElementEditorSlideout.prototype.handleSubmit on Cmd+S / Ctrl+S
+    const cmdSPromise = (async () => {
+        await slideout.settings.onBeforeSubmit();
+        editorSaveCalled = true;
+    })();
+    assert.equal(env.focalRequests.length, 1);
+
+    // Editor closes/cancels slideout while focal flush is in flight
+    slideout.isOpen = false;
+    deferred.resolve({ data: { success: true } });
+    await env.flushMicrotasks();
+    void cmdSPromise;
+
+    assert.equal(spinnerHidden, true, 'Closing slideout during Cmd+S flush must hide submit spinner');
+    assert.equal(prevHookCalled, false, 'Closing slideout during Cmd+S flush must not run remaining beforeSubmit hooks');
+    assert.equal(editorSaveCalled, false, 'Closing slideout during Cmd+S flush must not save cancelled slideout changes');
+}
+
+{
+    // Closed slideout with a failed focal save must not block subsequent page navigation via beforeunload
+    const slideout = {
+        isOpen: true,
+        settings: { onBeforeSubmit: async () => {} },
+    };
+    const env = createEnvironment({
+        slideout,
+        sendActionRequestImpl: () => Promise.reject(new Error('Network down')),
+    });
+    env.openPicker();
+    env.dragMarker(20, 20);
+    env.clickDone();
+    await env.flushMicrotasks();
+    assert.equal(env.errors.length, 1);
+
+    slideout.isOpen = false;
+    let prevented = false;
+    env.windowObj.dispatchEvent({
+        type: 'beforeunload',
+        returnValue: undefined,
+        preventDefault() {
+            prevented = true;
+        },
+    });
+    assert.equal(prevented, false, 'Closed slideout must not block page unload');
+}
+
+{
+    // Open slideout that reloaded content (detaching previous container) still delegates onBeforeSubmit cleanly
+    let baseHookCalls = 0;
+    const slideout = {
+        isOpen: true,
+        settings: {
+            onBeforeSubmit: async () => {
+                baseHookCalls++;
+            },
+        },
+        hideSubmitSpinner() {},
+    };
+    const env = createEnvironment({
+        slideout,
+    });
+    env.openPicker();
+    // Simulate slideout.reload() / switchSite() detaching old container while slideout stays open
+    env.containerEl.parent = null;
+
+    await slideout.settings.onBeforeSubmit();
+    assert.equal(baseHookCalls, 1, 'Detached widget on still-open slideout must delegate to previous onBeforeSubmit');
 }
 
 {
