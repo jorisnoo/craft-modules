@@ -784,4 +784,38 @@ function createEnvironment(options = {}) {
     assert.equal(preventedAfter, false, 'Completed focal save must not block unload');
 }
 
+// 10. Form detached during in-flight flush does not resubmit; disabled submitter falls back cleanly
+{
+    const deferred = createDeferred();
+    const env = createEnvironment({
+        sendActionRequestImpl: () => deferred.promise,
+    });
+    env.openPicker();
+    env.dragMarker(30, 15);
+    env.formEl.requestSubmit(env.submitBtnEl);
+    assert.equal(env.focalRequests.length, 1);
+
+    // Slideout closed / form detached before focal save settles
+    env.formEl.isConnected = false;
+    deferred.resolve({ data: { success: true } });
+    await env.flushMicrotasks();
+    assert.equal(env.formSubmissions.length, 0, 'Detached form must not resubmit after focal save settles');
+}
+
+{
+    const deferred = createDeferred();
+    const env = createEnvironment({
+        sendActionRequestImpl: () => deferred.promise,
+    });
+    env.openPicker();
+    env.dragMarker(30, 15);
+    env.formEl.requestSubmit(env.submitBtnEl);
+    env.submitBtnEl.disabled = true;
+
+    deferred.resolve({ data: { success: true } });
+    await env.flushMicrotasks();
+    assert.equal(env.formSubmissions.length, 1, 'Form should still submit when original submitter becomes disabled');
+    assert.equal(env.formSubmissions[0].submitter, null, 'Disabled submitter should fall back to requestSubmit()');
+}
+
 console.log('ALL_FOCAL_POINT_SCENARIOS_PASSED');

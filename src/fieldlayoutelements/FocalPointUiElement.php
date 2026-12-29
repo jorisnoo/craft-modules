@@ -289,7 +289,11 @@ class FocalPointUiElement extends BaseUiElement
                             if (ev.originalEvent) {
                                 const submitter = ev.originalEvent.submitter || null;
                                 if (formEl && typeof formEl.requestSubmit === 'function') {
-                                    if (submitter && submitter.form === formEl) {
+                                    const canUseSubmitter = submitter
+                                        && submitter.form === formEl
+                                        && !submitter.disabled
+                                        && (!document || typeof document.contains !== 'function' || document.contains(submitter));
+                                    if (canUseSubmitter) {
                                         formEl.requestSubmit(submitter);
                                     } else {
                                         formEl.requestSubmit();
@@ -345,6 +349,9 @@ class FocalPointUiElement extends BaseUiElement
                         flush().then(
                             () => {
                                 waitingToSubmit = false;
+                                if (!isConnected()) {
+                                    return;
+                                }
                                 resubmit(ev);
                             },
                             (error) => {
