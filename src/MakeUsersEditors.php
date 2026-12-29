@@ -20,8 +20,8 @@ class MakeUsersEditors extends BaseModule
             return;
         }
 
-        /** @var array<int, bool> $hadGroupsBeforeSave */
-        $hadGroupsBeforeSave = [];
+        /** @var array<int, bool> $hadAccessBeforeSave */
+        $hadAccessBeforeSave = [];
 
         Event::on(
             User::class,
@@ -45,10 +45,10 @@ class MakeUsersEditors extends BaseModule
         Event::on(
             UsersController::class,
             UsersController::EVENT_BEFORE_ASSIGN_GROUPS_AND_PERMISSIONS,
-            static function (UserEvent $event) use (&$hadGroupsBeforeSave): void {
+            static function (UserEvent $event) use (&$hadAccessBeforeSave): void {
                 $user = $event->user;
                 if ($user->id !== null) {
-                    $hadGroupsBeforeSave[$user->id] = $user->getGroups() !== [];
+                    $hadAccessBeforeSave[$user->id] = self::hasAccess($user);
                 }
             }
         );
@@ -56,11 +56,11 @@ class MakeUsersEditors extends BaseModule
         Event::on(
             UsersController::class,
             UsersController::EVENT_AFTER_ASSIGN_GROUPS_AND_PERMISSIONS,
-            static function (UserEvent $event) use (&$hadGroupsBeforeSave): void {
+            static function (UserEvent $event) use (&$hadAccessBeforeSave): void {
                 $user = $event->user;
-                $hadGroups = $user->id !== null && ($hadGroupsBeforeSave[$user->id] ?? false);
+                $hadAccess = $user->id !== null && ($hadAccessBeforeSave[$user->id] ?? false);
                 if ($user->id !== null) {
-                    unset($hadGroupsBeforeSave[$user->id]);
+                    unset($hadAccessBeforeSave[$user->id]);
                 }
 
                 if ($user->id === null || $user->getIsCredentialed() || ElementHelper::isDraftOrRevision($user)) {
@@ -71,7 +71,7 @@ class MakeUsersEditors extends BaseModule
                     return;
                 }
 
-                if ($hadGroups || $user->getGroups() !== []) {
+                if ($hadAccess || self::hasAccess($user)) {
                     return;
                 }
 
@@ -88,10 +88,6 @@ class MakeUsersEditors extends BaseModule
                     return;
                 }
 
-                if (Craft::$app->has('userPermissions') && Craft::$app->getUserPermissions()->getPermissionsByUserId($user->id) !== []) {
-                    return;
-                }
-
                 $actor = Craft::$app->getUser()->getIdentity();
                 if (! $actor?->can('moderateUsers')) {
                     return;
@@ -100,6 +96,12 @@ class MakeUsersEditors extends BaseModule
                 self::assignEditorGroup($user);
             }
         );
+    }
+
+    private static function hasAccess(User $user): bool
+    {
+        return $user->getGroups() !== [] ||
+            (Craft::$app->has('userPermissions') && Craft::$app->getUserPermissions()->getPermissionsByUserId($user->id) !== []);
     }
 
     private static function assignEditorGroup(User $user): void

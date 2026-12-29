@@ -211,7 +211,10 @@ it('enforces authorization and intentional exclusions on the CP permissions acti
     $users->expects($expected ? $this->once() : $this->never())->method('assignUserToGroups')->with(71, [9]);
 
     $userPermissions = $this->createStub(UserPermissions::class);
-    $userPermissions->method('getPermissionsByUserId')->willReturn($config['existingPermissions']);
+    $currentPermissions = $config['existingPermissions'];
+    $userPermissions->method('getPermissionsByUserId')->willReturnCallback(static function () use (&$currentPermissions): array {
+        return $currentPermissions;
+    });
 
     $request = $this->createStub(Request::class);
     $request->method('getIsCpRequest')->willReturn($config['cp']);
@@ -247,6 +250,9 @@ it('enforces authorization and intentional exclusions on the CP permissions acti
     $controller = (new ReflectionClass(UsersController::class))->newInstanceWithoutConstructor();
     Event::trigger($controller, UsersController::EVENT_BEFORE_ASSIGN_GROUPS_AND_PERMISSIONS, new UserEvent(['user' => $user]));
     $currentGroups = $config['groupsAfter'];
+    if ($config['postedPermissions'] === '') {
+        $currentPermissions = [];
+    }
     Event::trigger($controller, UsersController::EVENT_AFTER_ASSIGN_GROUPS_AND_PERMISSIONS, new UserEvent(['user' => $user]));
 })->with([
     'invited new editor without groups' => [[], true],
@@ -262,6 +268,7 @@ it('enforces authorization and intentional exclusions on the CP permissions acti
     'explicitly assigned another group' => [['groupsAfter' => [(object) ['id' => 4]]], false],
     'explicitly assigned direct permissions' => [['postedPermissions' => ['accessSiteWhenSystemIsOff']], false],
     'already has direct permissions omitted by delta save' => [['postedPermissions' => null, 'existingPermissions' => ['accessSiteWhenSystemIsOff']], false],
+    'last direct permission cleared while inviting' => [['existingPermissions' => ['accessSiteWhenSystemIsOff'], 'postedPermissions' => ''], false],
     'existing groups intentionally removed before invite' => [['groupsBefore' => [(object) ['id' => 9]], 'groupsAfter' => []], false],
     'previously logged-in deactivated user' => [['lastLoginDate' => new DateTime('2026-01-01')], false],
 ]);
