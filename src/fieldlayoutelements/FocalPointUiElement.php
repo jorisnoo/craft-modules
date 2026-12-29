@@ -13,6 +13,7 @@ use craft\helpers\Json;
 use craft\imagetransforms\FallbackTransformer;
 use craft\models\ImageTransform;
 use craft\web\assets\focalpoint\FocalPointAsset;
+use Throwable;
 
 class FocalPointUiElement extends BaseUiElement
 {
@@ -79,7 +80,7 @@ class FocalPointUiElement extends BaseUiElement
             ]), $this->containerAttributes($element, $static));
         }
 
-        if (! Craft::$app->getElements()->canSave($element)) {
+        if (! Craft::$app->getElements()->canSave($element) || ! self::canEditFocalPoint($element)) {
             return null;
         }
 
@@ -478,6 +479,44 @@ class FocalPointUiElement extends BaseUiElement
         ]);
 
         return Html::tag('div', $fieldHtml, $this->containerAttributes($element, $static));
+    }
+
+    private static function canEditFocalPoint(Asset $asset): bool
+    {
+        $volumeId = $asset->getVolumeId();
+
+        if (! $volumeId && $asset->folderId !== null) {
+            try {
+                $tempFolder = Craft::$app->getAssets()->getUserTemporaryUploadFolder();
+            } catch (Throwable) {
+                $tempFolder = null;
+            }
+
+            if ($tempFolder && $tempFolder->id !== null && $tempFolder->id == $asset->folderId) {
+                return true;
+            }
+        }
+
+        $userSession = method_exists(Craft::$app, 'getUser') ? Craft::$app->getUser() : null;
+        if (! $userSession) {
+            return false;
+        }
+
+        try {
+            $volume = $asset->getVolume();
+        } catch (Throwable) {
+            return false;
+        }
+
+        if (! $volume->uid || ! $userSession->checkPermission("editImages:$volume->uid")) {
+            return false;
+        }
+
+        if ($volumeId && $asset->uploaderId != $userSession->getId()) {
+            return $userSession->checkPermission("editPeerImages:$volume->uid");
+        }
+
+        return true;
     }
 
     private static function resolveThumbnailUrl(Asset $asset): ?string
