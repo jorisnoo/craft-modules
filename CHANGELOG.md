@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.0.1] - 2026-12-30
+
+### Fixed
+
+- **Editor assignment:** new users created with "Create and set permissions" get the `editor` group when you choose "Save and send activation email". Choosing or removing groups or permissions yourself, or granting admin access, turns this default off. Existing inactive accounts never receive it.
+- **Focal point:** saving an asset right after moving its focal point now keeps the new position. Closing the panel while a focal point is still saving no longer saves cancelled changes or leaves the page.
+- **Focal point:** the picker is hidden for users who lack Craft's permission to edit images, instead of blocking the form when they save.
+
 ## [3.0.0] - 2026-12-20
 
 ### Breaking
