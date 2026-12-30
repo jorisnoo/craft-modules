@@ -39,6 +39,12 @@ return [
 
 ## Modules
 
+### FormieChecks
+
+An optional web bootstrap for browser checks that submit a real Formie form. It runs validation, spam screening and upload handling, blocks delivery, then rolls back the submission and removes the test files. Register it separately for each site and form you want to check. Formie is optional for consumers.
+
+See [Formie submission checks](docs/formie-checks.md) for setup, the Soundguide example, verification and rollback.
+
 ### AnalyticsNavLink
 
 Adds an external "Analytics" link to the CP navigation, pointing to your Plausible dashboard. Set the URL via the `PLAUSIBLE_DASHBOARD_URL` environment variable. The link is only added when the variable is present.
