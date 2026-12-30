@@ -186,7 +186,9 @@ it('preserves visitor files while exposing filename collisions to Formie', funct
 
     $storage = new CheckStorage($this->root.'/checks');
     $storage->isolate($this->app);
-    expect($volume->fileExists('check.png'))->toBeTrue();
+    // HTML Purifier writes here for styled success messages and fails if the folder is missing.
+    expect($this->app->getRuntimePath())->toBeDirectory()
+        ->and($volume->fileExists('check.png'))->toBeTrue();
     $volume->write('check.png', 'test');
     $volume->write('new.png', 'new');
     FileHelper::createDirectory($temp->path);

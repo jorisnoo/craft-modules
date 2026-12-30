@@ -42,6 +42,7 @@ final class CheckStorage
         $path = $temp->path;
         $this->restore[] = static fn () => $app->setRuntimePath($runtime);
         $this->restore[] = static fn () => $temp->path = $path;
+        FileHelper::createDirectory($this->directory.'/runtime', 0700);
         $app->setRuntimePath($this->directory.'/runtime');
         $temp->path = $this->directory.'/temp';
 
