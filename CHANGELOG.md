@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [3.1.0] - 2026-12-31
+
+### Added
+
+- **Formie checks:** `FormieChecks` lets a browser check submit a real Formie form without leaving anything behind. It runs validation, spam screening and uploads, blocks emails, integrations and entries, then rolls the submission back. Nothing is enabled until you register it in `config/app.php` for each site and form and set `SYNTHETIC_CHECK_TOKEN`. See the [setup guide](https://github.com/jorisnoo/craft-modules/blob/3.1.0/docs/formie-checks.md).
+
 ## [3.0.1] - 2026-12-30
 
 ### Fixed
