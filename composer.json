@@ -33,6 +33,7 @@
     "require-dev": {
         "laravel/pint": "^1.18.1",
         "pestphp/pest": "^3.8 || ^4.4",
+        "verbb/formie": "^4.6.2",
         "webhubworks/craft-ohdear": "^5.7.2"
     },
     "scripts": {
